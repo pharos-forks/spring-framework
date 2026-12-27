@@ -740,6 +740,36 @@ class DataBinderTests {
 		assertThat(binder.getBindingResult().getSuppressedFields()).containsExactly("age");
 	}
 
+	@Test  // CVE-2024-38820
+	void bindingWithDisallowedFieldsIsIndependentOfDefaultLocale() throws BindException {
+		Locale defaultLocale = Locale.getDefault();
+		try {
+			// In Turkish, "I" is converted to a dotless i in lowercase.
+			Locale.setDefault(new Locale("tr", "TR"));
+
+			TestBean rod = new TestBean();
+			DataBinder binder = new DataBinder(rod);
+			// The first pattern and the second field contain an uppercase "I".
+			binder.setDisallowedFields("FAVOURITECOLOUR", "someintegerarray");
+			MutablePropertyValues pvs = new MutablePropertyValues();
+			pvs.add("name", "Rod");
+			pvs.add("favouriteColour", "BLUE");
+			pvs.add("someIntegerArray", new Integer[] {42});
+
+			binder.bind(pvs);
+			binder.close();
+
+			assertThat(rod.getName()).as("changed name correctly").isEqualTo("Rod");
+			assertThat(binder.getBindingResult().getSuppressedFields())
+					.containsExactlyInAnyOrder("favouriteColour", "someIntegerArray");
+			assertThat(rod.getFavouriteColour()).as("did not change favourite colour").isNull();
+			assertThat(rod.getSomeIntegerArray()).as("did not change integer array").isNull();
+		}
+		finally {
+			Locale.setDefault(defaultLocale);
+		}
+	}
+
 	@Test
 	void bindingWithAllowedFieldsUsingAsterisks() throws BindException {
 		TestBean rod = new TestBean();
